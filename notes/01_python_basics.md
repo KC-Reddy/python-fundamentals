@@ -454,4 +454,269 @@ a.astype(float)   # type casting
 
 ---
 
-*Notes by Krishna Chaitanya Reddy | ML Learning Journey | Day 1–3*
+## 9. Pandas
+
+### DataFrame and Series — the core building blocks
+
+**What they are:**
+- **Series** — a single column of data with an index. Like a NumPy array with labels.
+- **DataFrame** — a table of rows and columns. Like an Excel sheet in Python. Each column is a Series.
+
+```python
+import pandas as pd
+
+# Creating a DataFrame from a dict — most common pattern
+data = {
+    "name":     ["Krishna", "Arjun", "Priya", "Sneha", "Rahul"],
+    "age":      [23, 25, 22, 24, 26],
+    "cgpa":     [8.4, 7.2, 9.1, 6.8, 7.8],
+    "employed": [True, False, True, False, True],
+}
+df = pd.DataFrame(data)
+
+# A single column IS a Series
+print(type(df["cgpa"]))   # <class 'pandas.core.series.Series'>
+print(df["cgpa"])
+# 0    8.4
+# 1    7.2
+# ...
+# Name: cgpa, dtype: float64
+```
+
+**Why it matters in ML:** Every real-world dataset is loaded as a DataFrame. Understanding the DataFrame/Series distinction is fundamental — Scikit-learn models expect arrays, so you'll constantly convert between the two.
+
+---
+
+### Exploration — know your data before touching it
+
+**What it is:** A set of quick methods to understand the shape, types, and statistics of your data. Always run these first on any new dataset.
+
+```python
+df.head()         # first 5 rows — sanity check
+df.head(10)       # first 10 rows
+df.shape          # (5, 4) → 5 rows, 4 columns
+df.columns        # Index(['name', 'age', 'cgpa', 'employed'])
+df.columns.tolist()  # ['name', 'age', 'cgpa', 'employed']
+
+df.dtypes
+# name         str
+# age        int64
+# cgpa     float64
+# employed    bool
+
+df.describe()
+# Auto-computes count, mean, std, min, 25%, 50%, 75%, max
+# for every numeric column — gives you a statistical snapshot
+```
+
+**What `describe()` tells you:**
+| Stat | What to look for |
+|------|-----------------|
+| `count` | Missing values — if count < total rows, there are NaNs |
+| `mean` | Average — is it where you'd expect? |
+| `std` | Spread — high std means wide range of values |
+| `min` / `max` | Outliers — does the range make sense? |
+| `50%` (median) | If mean ≠ median, distribution is skewed |
+
+**Why it matters in ML:** You cannot build a good model on data you don't understand. `describe()` catches outliers, wrong dtypes, and missing values in seconds — before they silently corrupt your model.
+
+---
+
+### Filtering Rows
+
+**What it is:** Selecting only rows that meet a condition. Pandas uses boolean indexing — same concept as NumPy but on DataFrames.
+
+```python
+# Single condition
+high_cgpa = df[df["cgpa"] > 7.5]
+
+# Multiple conditions — use & (and) | (or), wrap each condition in ()
+high_and_employed = df[(df["cgpa"] > 7.5) & (df["employed"] == True)]
+not_employed      = df[(df["employed"] == False) | (df["cgpa"] < 7.0)]
+
+# Filter by string value
+bangalore = df[df["city"] == "Bangalore"]
+
+print(high_cgpa[["name", "cgpa"]])
+#       name  cgpa
+# 0  Krishna   8.4
+# 2    Priya   9.1
+# 4    Rahul   7.8
+```
+
+**Why it matters in ML:** Filtering is how you remove outliers, isolate a class for inspection, or split data by category. The `&` / `|` syntax (not Python's `and` / `or`) is a common interview gotcha.
+
+---
+
+### apply() — transform a column with a function
+
+**What it is:** Applies a function to every element in a column (or row). Lets you create new columns based on logic, without writing a loop.
+
+```python
+# Define the logic as a function
+def assign_grade(cgpa):
+    if cgpa > 8.0:
+        return "Distinction"
+    elif cgpa > 7.0:
+        return "First Class"
+    else:
+        return "Second Class"
+
+# Apply it to every row in the cgpa column
+df["grade"] = df["cgpa"].apply(assign_grade)
+
+# Lambda shorthand for simple transforms
+df["cgpa_scaled"] = df["cgpa"].apply(lambda x: round(x / 10, 2))
+
+print(df[["name", "cgpa", "grade"]])
+#       name  cgpa         grade
+# 0  Krishna   8.4   Distinction
+# 1    Arjun   7.2   First Class
+# 2    Priya   9.1   Distinction
+# 3    Sneha   6.8  Second Class
+# 4    Rahul   7.8   First Class
+```
+
+**Why it matters in ML:** Feature engineering — creating new columns from existing ones — is one of the highest-impact things you can do before training. `apply()` is your main tool for custom transformations. A good feature engineer beats a fancier model almost every time.
+
+---
+
+### sort_values() — rank your data
+
+**What it is:** Sorts the DataFrame by one or more columns. Returns a new sorted DataFrame (original unchanged unless `inplace=True`).
+
+```python
+# Sort by cgpa descending (highest first)
+df_sorted = df.sort_values("cgpa", ascending=False)
+print(df_sorted[["name", "cgpa"]])
+#     name  cgpa
+# 2  Priya   9.1
+# 0  Krishna  8.4
+# 4  Rahul   7.8
+# 1  Arjun   7.2
+# 3  Sneha   6.8
+
+# Sort by multiple columns
+df.sort_values(["employed", "cgpa"], ascending=[False, False])
+```
+
+**Why it matters in ML:** Used in EDA to find top/bottom performers, spot anomalies, and understand distribution. Also used when reporting model predictions ranked by confidence score.
+
+---
+
+### groupby() — aggregate by category
+
+**What it is:** Splits the DataFrame into groups based on a column's values, then applies an aggregation (mean, sum, count, etc.) to each group. The SQL `GROUP BY` equivalent.
+
+```python
+# Mean cgpa by employment status
+grouped = df.groupby("employed")["cgpa"].mean()
+print(grouped)
+# employed
+# False    7.000000
+# True     8.433333
+
+# Multiple aggregations at once
+df.groupby("employed")["cgpa"].agg(["mean", "min", "max", "count"])
+
+# Group by, aggregate, and reset index (makes result a clean DataFrame)
+result = df.groupby("grade")["cgpa"].mean().reset_index()
+print(result)
+#          grade     cgpa
+# 0  Distinction  8.750
+# 1  First Class  7.500
+# 2 Second Class  6.800
+```
+
+**Why it matters in ML:** This is how you detect class imbalance, understand feature distributions per label, and spot data quality issues. In interviews: "How would you analyze which customer segment churns most?" → `groupby()`.
+
+---
+
+### Why EDA Matters in ML
+
+**EDA = Exploratory Data Analysis.** It's the step before any model training where you deeply understand your data using statistics and visualization.
+
+**The core EDA workflow:**
+```python
+# Step 1 — Understand structure
+df.shape          # how many rows and columns?
+df.dtypes         # are types correct?
+df.head()         # does the data look right?
+
+# Step 2 — Check for problems
+df.isnull().sum()          # missing values per column
+df.duplicated().sum()      # duplicate rows
+df.describe()              # outliers, range issues
+
+# Step 3 — Understand distributions
+df["cgpa"].value_counts()  # frequency of each value
+df["cgpa"].hist()          # visual distribution (with matplotlib)
+
+# Step 4 — Understand relationships
+df.groupby("employed")["cgpa"].mean()   # does employment correlate with cgpa?
+df.corr(numeric_only=True)             # correlation matrix — which features move together?
+```
+
+**Why skipping EDA destroys ML projects:**
+| Problem missed in EDA | Consequence in model |
+|---|---|
+| Missing values (NaN) | Model crashes or produces wrong predictions |
+| Wrong dtypes (e.g., numbers stored as strings) | Model can't train |
+| Outliers (e.g., age = 999) | Skews mean, corrupts feature scaling |
+| Class imbalance (99% class 0, 1% class 1) | Model predicts majority class always |
+| Correlated features | Adds noise, slows training, hurts interpretability |
+
+**The rule:** Garbage in → garbage out. No model fixes bad data. EDA is what separates data scientists from people who just run `.fit()`.
+
+---
+
+## Quick Reference Cheatsheet
+
+```python
+# Variables
+x = 10; name = "Krishna"; flag = True
+
+# Function
+def fn(a, b=5): return a + b
+
+# f-string
+f"Value: {x:.2f}"
+
+# List
+lst = [1,2,3]; lst.append(4); lst[0]; lst[-1]; lst[1:3]
+
+# Dict
+d = {"k": "v"}; d["k"]; d.get("k", default)
+
+# Loop
+for i in range(n): ...
+for i, v in enumerate(lst): ...
+for a, b in zip(lst1, lst2): ...
+
+# List comprehension
+[x*2 for x in lst if x > 0]
+
+# NumPy
+import numpy as np
+a = np.array([1,2,3])
+a.shape; a.dtype; a.mean(); a.std()
+a[a > 2]          # boolean indexing
+a.astype(float)   # type casting
+(a - a.mean()) / a.std()  # standardization
+
+# Pandas
+import pandas as pd
+df = pd.DataFrame({"col": [1,2,3]})
+df.head(); df.shape; df.dtypes; df.describe()
+df["col"]                          # select column (Series)
+df[["col1", "col2"]]               # select multiple columns
+df[df["col"] > 2]                  # filter rows
+df["new"] = df["col"].apply(fn)    # add computed column
+df.sort_values("col", ascending=False)
+df.groupby("col")["other"].mean()
+df.isnull().sum()                  # check missing values
+```
+
+---
+
+*Notes by Krishna Chaitanya Reddy | ML Learning Journey | Day 1–4*
